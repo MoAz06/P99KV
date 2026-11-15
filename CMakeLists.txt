@@ -71,3 +71,19 @@ target_compile_options(p99kv_perf PRIVATE
     -Wconversion
     -Wshadow
 )
+
+# section 6 experiment, -frecord-gcc-switches keeps the compiler flags in the binary
+add_executable(p99kv_experiment
+    benchmarks/experiment/latency_experiment.cpp
+)
+
+target_link_libraries(p99kv_experiment PRIVATE p99kv_store)
+
+target_compile_options(p99kv_experiment PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+    -Wconversion
+    -Wshadow
+    -frecord-gcc-switches
+)
