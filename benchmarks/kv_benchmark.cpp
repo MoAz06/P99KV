@@ -113,8 +113,8 @@ void print_result(std::string_view name, const BenchResult& result) {
               << result.p99_ns << " ns" << '\n';
 }
 
-// how much of a sample is the clock and not the work
-double instrument_cost_ns() {
+// median gap between two clock reads in a row, divided by BATCH (just a diagnostic)
+double empty_clock_interval_per_op_ns() {
     constexpr std::size_t probes = 20000;
     std::vector<double> costs;
     costs.reserve(probes);
@@ -165,15 +165,17 @@ int main() {
     std::cout << "batch: " << BATCH << " operations per sample, " << get_hit.samples
               << " samples\n";
     std::cout << std::fixed << std::setprecision(2)
-              << "clock cost carried by each sample: " << instrument_cost_ns() << " ns/op\n\n";
+              << "median empty clock interval / batch: "
+              << empty_clock_interval_per_op_ns() << " ns/op (diagnostic)\n\n";
 
     print_result("GET hit", get_hit);
     print_result("GET miss", get_miss);
     print_result("SET overwrite", set_overwrite);
 
     std::cout << "\npercentiles are of per-operation means over batches of " << BATCH
-              << ",\nnot of individual operations: a single stall is averaged with its"
-              << "\nneighbours and will not appear in the tail.\n";
+              << ",\nnot of individual operations. A stall is diluted across its batch"
+              << "\nand can still affect the tail. Individual-operation percentiles"
+              << "\ncannot be recovered from these batch means.\n";
 
     std::cout << "checksum: "
               << get_hit.checksum + get_miss.checksum + set_overwrite.checksum << '\n';
