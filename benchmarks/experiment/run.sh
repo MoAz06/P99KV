@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# usage: benchmarks/experiment/run.sh <workdir outside the repo> [runs]
+# usage: benchmarks/experiment/run.sh <workdir outside the repo> [runs] [results folder name]
 set -euo pipefail
 
 WORK=${1:?workdir}
 RUNS=${2:-10}
 CORE=2
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-RES=$REPO/benchmarks/results/experiment
+RES=$REPO/benchmarks/results/${3:-experiment}
 BUILD=$WORK/build
 SAMPLES=$WORK/samples
-mkdir -p "$RES" "$BUILD" "$SAMPLES"
+mkdir -p "$BUILD" "$SAMPLES"
+
+# no run gets thrown away afterwards, so stop here if the machine is not ready
+python3 "$REPO/benchmarks/doctor.py" $CORE | tee "$WORK/doctor.txt"
+mkdir -p "$RES"
 
 cmake -S "$REPO" -B "$BUILD" -DCMAKE_BUILD_TYPE=RelWithDebInfo > "$WORK/cmake.log"
 cmake --build "$BUILD" --target p99kv_experiment -j > "$WORK/build.log" 2>&1
@@ -28,11 +32,12 @@ BIN=$BUILD/p99kv_experiment
   echo; echo "## ldd"; ldd "$BIN"
   echo; echo "## glibc"; /lib/x86_64-linux-gnu/libc.so.6 | head -1
   echo; echo "## libstdc++ package"; dpkg -s libstdc++6 2>/dev/null | grep -E "^Version" || true
-  echo; echo "## uname -a"; uname -a
+  echo; echo "## uname -srvmo"; uname -srvmo
   echo; echo "## lscpu"; lscpu
   echo; echo "## /proc/cpuinfo flags (cpu0)"; grep -m1 "^flags" /proc/cpuinfo
   echo; echo "## clocksource"; cat /sys/devices/system/clocksource/clocksource0/current_clocksource
-  echo; echo "## kernel tsc"; dmesg 2>/dev/null | grep -i tsc || echo "(dmesg not readable)"
+  echo; echo "## kernel tsc"; dmesg 2>/dev/null | grep -i tsc || journalctl -k -b -o cat --no-pager 2>/dev/null | grep -i tsc || echo "(not readable)"
+  echo; echo "## machine state (doctor.py)"; cat "$WORK/doctor.txt"
 } > "$RES/environment.txt"
 
 objdump -d -C --no-show-raw-insn "$BIN" > "$WORK/full.asm"
