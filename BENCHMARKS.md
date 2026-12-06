@@ -755,6 +755,76 @@ read deltas.
   agree beyond batch 10; it establishes that they differ at batch 1, 5 and 10.
 - One machine, one operation, one session, ten consecutive runs.
 
+## 8. Running it again on bare Linux
+
+I am writing this before the run, same as section 6.
+
+Everything above was measured under WSL2. I now boot Ubuntu directly on the
+same laptop, so I want to run the section 6 experiment again and see what
+changes. The protocol stays exactly as it is: same code, same conditions, ten
+runs with seeds 1 to 10, pinned with `taskset -c 2`, nothing thrown away, same
+analysis and same rule.
+
+### What I fix this time
+
+Under WSL2 I could not see or control the power state. Here I can, so:
+
+- The laptop is on mains power and the battery is not charging.
+- The power profile is `performance` (driver `amd-pstate-epp`, governor and
+  energy preference both `performance`).
+- Boost stays on. Core 2 and its SMT sibling, CPU 18, both stay online and I do
+  not isolate anything. I only record this, I do not control it.
+- One session of ten runs. The results go to
+  `benchmarks/results/experiment-linux`, so the WSL2 results stay untouched.
+
+My own rule says no run gets thrown away afterwards. That means the only moment
+I can say "the machine is not ready" is before the start. So I wrote a small
+check, `benchmarks/doctor.py`, and `run.sh` refuses to start if it finds a
+problem. It looks at mains power, whether the battery is still charging, the
+governor, the energy preference, the clocksource, the load average (below 1.0)
+and how busy CPU 2 and CPU 18 were over one second (below 5% each). I picked
+those two limits myself, they are a first guess. The output goes into
+`environment.txt`, together with the CPU temperature.
+
+### What I changed in the scripts
+
+- `run.sh` takes the name of the results folder as a third argument.
+- `dmesg` needs root on this system, so the kernel's TSC lines now come from
+  `journalctl -k`.
+- `uname -srvmo` instead of `uname -a`, so my hostname is not in the output.
+
+The experiment itself (`latency_experiment.cpp`) and the analysis
+(`analyze.py`, `extract_asm.py`) are unchanged.
+
+### What is different from the WSL2 run anyway
+
+- Ubuntu 26.04.1 LTS on the hardware with kernel 7.0.0-31, instead of kernel
+  6.18 under WSL2. The compiler is the same, g++ 15.2.0.
+- A different day and a rebuilt binary. `run.sh` writes `conditions.asm` again,
+  and I will compare it with the WSL2 one and report whether they match.
+- Under WSL2 the CPU frequency was managed by Windows and I never recorded it.
+  So I do not know what power state the first run was in.
+
+Because of that last point I will put the two sets of results next to each
+other and describe them, nothing more. If they differ, this run cannot tell me
+that the hypervisor is the reason.
+
+### What I already know
+
+To keep this honest, these are the things I saw before the run:
+
+- I ran `p99kv_bench` seven times on this system as a quick look. That is not a
+  measurement by the rules of section 1 and I did not commit it. GET hit
+  throughput had a median of 17.1 million per second, against 12.5 under WSL2,
+  and the gap between the fastest and slowest run was 8% instead of 57%.
+- I ran the clock probe once while preparing. It reported a gcd of 1 for
+  consecutive `__rdtsc` reads, a smallest non-zero delta of 1 and a p50 of 23
+  ticks. Under WSL2 all three were 24. `run.sh` runs the probe again and that
+  output is the one I commit.
+- I started `run.sh` a few times with a single run into a throwaway folder, to
+  check that it writes its files and that it stops when `doctor.py` complains.
+  I did not read those numbers and I deleted the folder.
+
 ## Open
 
 - Disassemble the control loop and the timed loop of `p99kv_bench` itself and
