@@ -1,0 +1,6 @@
+rdtsc consecutive read deltas: n=1000000 observed_gcd=1 min_nonzero=1 p50=23 p99=24
+empty pair rdtsc (ticks)          p50=23 p95=24 p99=24 mean=16.49 observed_gcd=1
+empty pair rdtscp+lfence (ticks)  p50=48 p95=48 p99=48 mean=39.05 observed_gcd=24
+empty pair steady_clock (ns)      p50=20 p95=20 p99=21 mean=17.04 observed_gcd=1
+steady_clock consecutive read deltas: observed_gcd=1 ns
+calibration over 1 s: 2.3955 ticks/ns
