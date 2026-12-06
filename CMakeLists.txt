@@ -89,4 +89,17 @@ if(CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
         -Wshadow
         -frecord-gcc-switches
     )
+
+    # small probe for section 10, it only reads the TSC and does not use the store
+    add_executable(p99kv_tsc_step
+        benchmarks/tsc_step.cpp
+    )
+
+    target_compile_options(p99kv_tsc_step PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wconversion
+        -Wshadow
+    )
 endif()

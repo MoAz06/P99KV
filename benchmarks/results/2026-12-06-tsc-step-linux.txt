@@ -1,0 +1,51 @@
+# recorded 2026-12-06T14:01:32Z
+# git commit: c2abd08281700b280ff3ca218de2ed8d3214a637 (dirty: 3 paths)
+# sha256 of benchmarks/tsc_step.cpp: 0e5890ab77437fd8ce6cf1b5a13a60a4ec82b921d7c9dd4c3fc3136860714b3d
+# compiler: g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0, build type RelWithDebInfo
+# kernel: Linux 7.0.0-31-generic
+# cpu: AMD Ryzen 9 8940HX with Radeon Graphics
+
+## machine state (python3 benchmarks/doctor.py 2)
+ok   mains power: yes
+ok   battery: Full, 100%
+ok   governor: performance
+ok   energy preference: performance
+ok   clocksource: tsc
+ok   load average (1 min): 0.69
+ok   cpu 2 busy: 1.0%
+ok   cpu 18 busy: 1.0%
+info cpu temperature: 76 C
+info boost: 1
+info smt: on
+info isolated cpus: none
+ready to measure
+
+## taskset -c 2 p99kv_tsc_step
+step=24 ticks, reads per row=2000000
+work     gap  on_step plus_one    other not_prev1  equal  gcd plus_one%  model%
+   0   16.21  1332617   667382        0         0      0    1    33.369  32.451
+   4   16.38  1358916   641083        0         0      0    1    32.054  31.744
+   8   16.47  1364175   635824        0         0      0    1    31.791  31.379
+  10   18.87  1563128   436871        0         0      0    1    21.844  21.358
+  12   22.55  1868105   131894        0         0      0    1     6.595   6.037
+  14   26.25  1998749     1250        0         0      0    1     0.063   0.000
+  16   30.02  1999288      711        0         0      0    1     0.036   0.000
+  24   44.79  1999993        6        0         0      0    1     0.000   0.000
+  32   59.87  1999998        1        0         0      0    1     0.000   0.000
+  64  118.42  1999999        0        0         0      0   24     0.000   0.000
+checksum=10990290372747828225
+
+## taskset -c 2 p99kv_tsc_step 48
+step=48 ticks, reads per row=2000000
+work     gap  on_step plus_one    other not_prev1  equal  gcd plus_one%  model%
+   0   16.28   675336   324332  1000331         0      0    1    16.217  66.078
+   4   16.42   680516   319174  1000309         0      0    1    15.959  65.799
+   8   16.53   684944   314533  1000522         0      0    1    15.727  65.569
+  10   18.88   782243   217343  1000413         0      0    1    10.867  60.661
+  12   22.57   934553    64865  1000581         0      0    1     3.243  52.981
+  14   26.33   998963      738  1000298         0      0    1     0.037  45.155
+  16   30.01   999039      354  1000606         0      0    1     0.018  37.487
+  24   44.82   999438        5  1000556         0      0    1     0.000   6.626
+  32   59.59   999485        0  1000514         0      0   24     0.000   0.000
+  64  118.50   999446        0  1000553         0      0   24     0.000   0.000
+checksum=10990290372747828225
