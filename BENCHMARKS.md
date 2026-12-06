@@ -825,8 +825,136 @@ To keep this honest, these are the things I saw before the run:
   check that it writes its files and that it stops when `doctor.py` complains.
   I did not read those numbers and I deleted the folder.
 
+## 9. Results of the re-run on bare Linux
+
+Ten runs, seeds 1 to 10, 6 December 2026, pinned to core 2, binary built from
+commit `155e988`. I excluded no run or block, and no block was flagged.
+Everything in this section is read from
+[`benchmarks/results/experiment-linux/analysis.md`](benchmarks/results/experiment-linux/analysis.md),
+which `analyze.py` produces from the committed per-run output. "Resolved" and
+"not resolved" mean the same as in section 7. I explain nothing here either.
+
+`doctor.py` reported no problem at the start: mains power, battery full,
+`performance`, load average 0.21, CPU 2 and CPU 18 both 0.0% busy, 61 C. That
+output is in `environment.txt`.
+
+The machine code is the same as under WSL2. `conditions.asm` from this run and
+the one from section 7 are identical byte for byte, checked with `cmp`. So the
+two runs executed the same instructions for every condition.
+
+### Against the control of the same loop shape (ns per operation)
+
+Medians with the range of the ten values, rounded to one decimal.
+
+| condition | whole-block minus control | reported minus control | whole-block minus reported |
+|---|---|---|---|
+| per-op `steady_clock`, inside | +63.8 (63.3 to 79.8) resolved | +46.4 (46.0 to 62.5) resolved | +17.4 resolved |
+| per-op `steady_clock`, outside | +63.1 (62.0 to 64.3) resolved | +45.6 (44.7 to 46.7) resolved | +17.4 resolved |
+| per-op `__rdtscp`+`lfence`, inside | +70.3 (59.5 to 71.2) resolved | +52.0 (41.4 to 52.9) resolved | +18.2 resolved |
+| per-op `__rdtscp`+`lfence`, outside | +70.3 (64.8 to 71.5) resolved | +52.3 (46.8 to 53.3) resolved | +18.1 resolved |
+| per-op `__rdtsc`, inside | +11.9 (11.6 to 15.9) resolved | +0.3 (-0.5 to +2.1) not resolved | +11.6 resolved |
+| per-op `__rdtsc`, outside | +11.6 (1.5 to 12.4) resolved | -0.3 (-10.0 to +0.5) not resolved | +11.8 resolved |
+| batched `steady_clock` 1 | +63.8 (51.3 to 64.6) resolved | +46.5 (34.1 to 47.4) resolved | +17.2 resolved |
+| batched `steady_clock` 5 | +11.1 (10.9 to 11.8) resolved | +7.6 (7.3 to 8.3) resolved | +3.5 resolved |
+| batched `steady_clock` 10 | +5.4 (0.4 to 5.8) resolved | +3.6 (-1.4 to +4.0) not resolved | +1.8 resolved |
+| batched `steady_clock` 25 | +2.0 (1.6 to 2.5) resolved | +1.3 (0.9 to 1.8) resolved | +0.7 resolved |
+| batched `steady_clock` 50 | +0.9 (-4.0 to +1.1) not resolved | +0.6 (-4.3 to +0.8) not resolved | +0.3 resolved |
+| batched `steady_clock` 100 | +0.5 (0.0 to 0.8) resolved | +0.3 (-0.2 to +0.6) not resolved | +0.2 resolved |
+| batched `__rdtsc` 1 | +12.9 (12.5 to 16.3) resolved | +5.8 (5.3 to 9.1) resolved | +7.1 resolved |
+| batched `__rdtsc` 5 | +3.1 (2.5 to 3.7) resolved | +1.7 (1.1 to 2.2) resolved | +1.4 resolved |
+| batched `__rdtsc` 10 | +1.4 (-9.6 to +1.7) not resolved | +0.7 (-10.3 to +1.0) not resolved | +0.7 resolved |
+| batched `__rdtsc` 25 | +0.5 (-7.8 to +3.9) not resolved | +0.2 (-8.1 to +3.6) not resolved | +0.3 resolved |
+| batched `__rdtsc` 50 | -0.1 (-0.5 to +1.8) not resolved | -0.2 (-0.7 to +1.7) not resolved | +0.1 resolved |
+| batched `__rdtsc` 100 | +0.2 (-0.1 to +0.9) not resolved | +0.1 (-0.2 to +0.8) not resolved | +0.1 resolved |
+
+Two rows are resolved by a very small margin, and I do not want to lean on
+them. For batched `steady_clock` at 100 the smallest of the ten whole-block
+values is +0.003 ns per operation (run 7). The other one is under question 2
+below.
+
+### The pre-registered contrasts
+
+- **Question 1.** Per-op `steady_clock` (inside) minus batched `steady_clock`
+  at 25: reported +45.2 ns (44.6 to 63.2), whole-block +61.9 (61.4 to 79.8),
+  both resolved. Per-op `__rdtsc` (inside) minus batched `__rdtsc` at 25:
+  whole-block +11.7 (8.4 to 16.1) resolved; reported +0.4 (-2.8 to +2.6) not
+  resolved. Per-op against batch 1 of the same clock: not resolved for
+  `steady_clock` on either statistic. For `__rdtsc` the reported mean is
+  resolved at -4.9 ns (-16.5 to -2.7), so the per-op reading is lower than the
+  batch-1 reading, and the whole-block mean is not resolved.
+- **Question 2.** Inside minus outside is not resolved for `steady_clock` or
+  for `__rdtscp` + `lfence`, on either mean. For bare `__rdtsc` the reported
+  mean is resolved at +1.4 ticks (0.0 to 4.8), but in run 3 the difference was
+  81 ticks over all 200,000 operations, which is +0.0004 ticks per operation.
+  One run that close to zero is all that keeps it resolved. Its whole-block
+  mean is not resolved. Batched `__rdtsc` at 1 minus per-op `__rdtsc` inside,
+  the loop-shape contrast on the reported mean: +11.8 ticks (6.5 to 39.6),
+  resolved.
+- **Question 3.** `steady_clock` minus `__rdtsc`, reported mean, same batch
+  size: +41.1 ns at batch 1 (27.6 to 41.9), +5.8 at batch 5 (5.4 to 7.0), +3.0
+  at batch 10 (0.4 to 4.0), all resolved; +1.0 at batch 25, +0.5 at 50, +0.2
+  at 100, not resolved.
+- **Question 4.** `control_flat`: within-run standard deviation, median over
+  runs, 0.68 ns; between-run standard deviation of the per-run means 0.70 ns.
+  `control_batched`: 1.92 and 0.86 ns. In all ten runs the first control block
+  of the run was its highest (35.2 to 49.1 ns per operation against 25 to 28
+  for almost all other blocks). Run 10 had one more slow block, 48.1 ns at
+  position 48. These describe drift and bound nothing.
+
+### Descriptive percentiles
+
+Per-operation `__rdtsc` reported a run p50 of 47 ticks in all ten runs, with
+consumption inside and with it outside. Batched `__rdtsc` at 1 reported 71 in
+eight runs and 72 in two. Per-operation `steady_clock` reported 70 ns in all ten
+runs in both placements, and `__rdtscp` + `lfence` a median of 192 ticks.
+
+Section 3 saw only multiples of 24 ticks. Here every per-operation p50, p95
+and p99 in ticks, 150 values over the ten runs, is a multiple of 24 or one
+less than a multiple of 24: 47, 71, 168, 192, 335, 647. The clock probe in this
+session reported an observed gcd of 1 for consecutive `__rdtsc` read deltas,
+with a smallest non-zero delta of 1 and a p50 of 23 ticks, the same as when I
+prepared. For the empty `__rdtscp` + `lfence` pair the gcd was 24 and the p50
+48 ticks. I describe this pattern and do not explain it here.
+
+The frequency probe gave 2.155 to 2.184 adds per tick at the start of each run
+and 2.068 to 2.139 later in the run. Under WSL2 it ranged from 0.370 to 1.012.
+
+### Next to the WSL2 run
+
+Medians in ns per operation. The WSL2 column is from section 7.
+
+| | WSL2 | bare Linux |
+|---|---|---|
+| control, most blocks | 54 to 65 | 25 to 28 |
+| `control_flat`, within-run standard deviation | 7.1 | 0.68 |
+| per-op `steady_clock`, whole-block minus control | +156 | +63.8 |
+| per-op `steady_clock`, reported minus control | +119 | +46.4 |
+| per-op `__rdtsc`, whole-block minus control | +24.9 | +11.9 |
+| per-op `__rdtsc`, reported minus control | -1.1, not resolved | +0.3, not resolved |
+| batched `steady_clock` 25, whole-block minus control | +6.2 | +2.0 |
+
+### What this does and does not settle
+
+- On bare Linux the same instructions ran more than twice as fast and the
+  control varied about ten times less inside a run. As section 8 says, this
+  run cannot tell me that the hypervisor is the reason. The power state of the
+  WSL2 run is unknown and the two runs are three weeks apart.
+- The picture from section 7 holds. Timing single operations with
+  `steady_clock` or with `__rdtscp` + `lfence` makes the block 63 to 70 ns per
+  operation slower, on an operation the control runs in about 26 ns, and the
+  readings are 46 to 52 ns above the control. A bare `__rdtsc` pair makes the
+  block about 12 ns per operation slower and its reading is not resolved as
+  different from the control.
+- With less spread, batching with `steady_clock` is now resolved at batch 25
+  in the reading as well, at +1.3 ns per operation (0.9 to 1.8). The two
+  clocks still differ at batch 1, 5 and 10 and not resolvably beyond that.
+- The first block of every run is slow. I did not expect that and I have not
+  explained it.
+- One machine, one operation, one session, ten consecutive runs.
+
 ## Open
 
+- Find out why the first control block of every run is slower than the rest.
 - Disassemble the control loop and the timed loop of `p99kv_bench` itself and
   record whether they differ beyond the clock calls.
 - Explain the run-to-run spread in section 1 before I treat any single-run
