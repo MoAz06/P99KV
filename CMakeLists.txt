@@ -72,18 +72,21 @@ target_compile_options(p99kv_perf PRIVATE
     -Wshadow
 )
 
-# section 6 experiment, -frecord-gcc-switches keeps the compiler flags in the binary
-add_executable(p99kv_experiment
-    benchmarks/experiment/latency_experiment.cpp
-)
+# the experiment reads the TSC with rdtsc, so it only builds on x86
+if(CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
+    # section 6 experiment, -frecord-gcc-switches keeps the compiler flags in the binary
+    add_executable(p99kv_experiment
+        benchmarks/experiment/latency_experiment.cpp
+    )
 
-target_link_libraries(p99kv_experiment PRIVATE p99kv_store)
+    target_link_libraries(p99kv_experiment PRIVATE p99kv_store)
 
-target_compile_options(p99kv_experiment PRIVATE
-    -Wall
-    -Wextra
-    -Wpedantic
-    -Wconversion
-    -Wshadow
-    -frecord-gcc-switches
-)
+    target_compile_options(p99kv_experiment PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wconversion
+        -Wshadow
+        -frecord-gcc-switches
+    )
+endif()
