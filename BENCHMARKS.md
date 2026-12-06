@@ -952,6 +952,138 @@ Medians in ns per operation. The WSL2 column is from section 7.
   explained it.
 - One machine, one operation, one session, ten consecutive runs.
 
+## 10. The TSC on this CPU moves in steps of 24 ticks
+
+Sections 3, 7 and 9 all ran into the same pattern. Under WSL2 every
+per-operation TSC percentile was a multiple of 24 ticks. On bare Linux they
+were a multiple of 24 or one less. I described it each time and explained
+nothing. This section is one small program that looks only at that.
+
+### What the program does
+
+[`benchmarks/tsc_step.cpp`](benchmarks/tsc_step.cpp) reads `__rdtsc` two
+million times in a row and keeps every value. Between two reads it does `work`
+multiply-adds, so I can make the gap between two reads bigger. It does this for
+ten values of `work`. After each loop it takes every value modulo the step,
+which is 24 unless I pass another number, and counts:
+
+- `on_step`: the value is a multiple of the step.
+- `plus_one`: the value is a multiple of the step plus one.
+- `other`: anything else.
+- `not_prev1`: a `plus_one` value that is not the read before it plus one.
+- `equal`: the value is the same as the read before it.
+- `gcd`: the greatest common divisor of all differences between two reads in a
+  row.
+
+The last column is a simple model. If the counter only moves once per step and
+a read lands at a random moment inside a step, then a share of
+`1 - gap / step` of the reads comes before the counter has moved again, where
+`gap` is the mean number of ticks between two reads.
+
+```
+cmake -S . -B build
+cmake --build build --target p99kv_tsc_step
+taskset -c 2 ./build/p99kv_tsc_step
+taskset -c 2 ./build/p99kv_tsc_step 48
+```
+
+### Result
+
+Recorded on 6 December 2026 at 14:01 UTC on bare Linux, pinned to core 2.
+`doctor.py` reported no problem: mains power, battery full, `performance`,
+load average 0.69, 76 C. The output is in
+[`benchmarks/results/2026-12-06-tsc-step-linux.txt`](benchmarks/results/2026-12-06-tsc-step-linux.txt).
+I ran the program on top of commit `c2abd08`, before it was committed itself,
+so the file also records the SHA-256 of the source file.
+
+I ran it once before this with the shares printed only as percentages. Then I
+changed the output to counts, added the last row and ran it again. I did not
+keep the first output.
+
+| work | gap in ticks | multiple of 24 | multiple of 24 plus one | other | share plus one | model |
+|---|---|---|---|---|---|---|
+| 0 | 16.21 | 1,332,617 | 667,382 | 0 | 33.369% | 32.451% |
+| 4 | 16.38 | 1,358,916 | 641,083 | 0 | 32.054% | 31.744% |
+| 8 | 16.47 | 1,364,175 | 635,824 | 0 | 31.791% | 31.379% |
+| 10 | 18.87 | 1,563,128 | 436,871 | 0 | 21.844% | 21.358% |
+| 12 | 22.55 | 1,868,105 | 131,894 | 0 | 6.595% | 6.037% |
+| 14 | 26.25 | 1,998,749 | 1,250 | 0 | 0.063% | 0.000% |
+| 16 | 30.02 | 1,999,288 | 711 | 0 | 0.036% | 0.000% |
+| 24 | 44.79 | 1,999,993 | 6 | 0 | 0.000% | 0.000% |
+| 32 | 59.87 | 1,999,998 | 1 | 0 | 0.000% | 0.000% |
+| 64 | 118.42 | 1,999,999 | 0 | 0 | 0.000% | 0.000% |
+
+- `other` is 0 in every row. All 19,999,990 values are a multiple of 24 or a
+  multiple of 24 plus one.
+- `not_prev1` is 0 in every row. Each of the 2,515,022 values that are one more
+  than a multiple of 24 is exactly the read before it plus one.
+- `equal` is 0 in every row. Two reads never gave the same value.
+- The share of `plus_one` goes down as the gap goes up: 33.4% at a gap of
+  16.21 ticks, 6.6% at 22.55, 0.06% at 26.25, and 6, 1 and 0 reads out of two
+  million in the last three rows.
+- The gcd is 24 only in the last row, the one row without a `plus_one` value.
+- The model is 0.3 to 0.9 percentage points below what I counted in the rows
+  where the gap is shorter than a step. It uses the mean gap. The gaps are not
+  all the same length, and a gap longer than a step cannot count for less than
+  zero, so I expect it to come out a bit low. I did not check that this is the
+  whole difference.
+- The first three rows have almost the same gap, 16.21 to 16.47 ticks. Up to
+  8 multiply-adds hardly made the loop slower.
+
+With a step of 48, between 1,000,298 and 1,000,606 of the 1,999,999 values in
+each row are in `other`, which is half. So 48 does not fit.
+
+### How I read this
+
+The counter does not go up by one every tick. The value I get moves once every
+24 ticks, and then by 24 at once. At 2.3955 ticks/ns that is one step every
+10.02 ns. If I read again before it has moved, I do not get the same value, I
+get the last one plus one. That way a later read is always bigger than an
+earlier one. This is what the counts fit with. I cannot look inside the CPU,
+and I did not find a document from AMD that describes it.
+
+### What it explains above
+
+- **Sections 3 and 7, WSL2.** Every value was a multiple of 24 and the clock
+  probe gave a gcd of 24. That is what the last row of the table looks like:
+  reads that are always more than one step apart. The frequency probe got
+  less than half as many adds done per tick in section 7 as in section 9, so
+  slower reads are plausible there, but I did not test that.
+- **Section 9, bare Linux.** The loop is fast enough here that the first read
+  of a pair often comes within one step after the last read of the pair
+  before it. That first read is then a `plus_one` value, and the difference
+  comes out one less than a multiple of 24. That fits with the p50s of 47 and
+  71.
+- **The raw samples of section 9.** I counted my own copy of them, which
+  matches `samples.sha256`. The samples themselves are not in the repository.
+  Of the 6,000,000 samples timed with a bare `__rdtsc` pair, 4,292,703 are a
+  multiple of 24, 1,374,808 are one less than a multiple of 24 and 332,489 are
+  exactly 1. There is no other value. All 4,000,000 `__rdtscp` + `lfence`
+  samples are multiples of 24.
+
+A sample of 1 tick does not mean the operation took 0.4 ns. It means both
+reads landed in the same step. That is 5.5% of the bare `__rdtsc` samples
+of section 9.
+
+So a single `__rdtsc` interval on this CPU has a resolution of about 10 ns.
+The control runs one operation in about 26 ns, which is two and a half steps.
+This is one more reason why the per-operation percentiles in this file are not
+an individual-operation latency distribution, as the first point of section 5
+says.
+
+### What this does not show
+
+- Why the CPU works like this.
+- Anything about another CPU. This is one AMD Ryzen 9 8940HX, family 25 model
+  97, and one core of it.
+- What a third read inside one step returns. The mean gap here is 16 ticks at
+  best and no value was two more than a multiple of 24, so I think three reads
+  never landed in one step.
+- Whether the WSL2 numbers have the reason I give above. I cannot go back to
+  that session.
+- Anything about `steady_clock`. Section 3 saw a 10 ns pattern there too, but
+  this program does not read that clock.
+
 ## Open
 
 - Find out why the first control block of every run is slower than the rest.
